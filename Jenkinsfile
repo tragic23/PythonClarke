@@ -18,7 +18,6 @@ pipeline {
                 withCredentials([string(credentialsId: 'discord-bot-token', variable: 'BOT_TOKEN')]) {
                     sh '''
                         set -eu
-                        echo "token length: ${#BOT_TOKEN}"
                         docker compose config --quiet
                         docker compose build
                     '''

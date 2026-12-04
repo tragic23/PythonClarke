@@ -11,11 +11,14 @@ from emojiCheck import check_clarke_nonEmoji
 intents = discord.Intents.default()
 intents.message_content = True # needed for on_message method
 intents.members = True # needed for on_member_join method
+intents.guilds = True
+intents.voice_states = True
 bot = commands.Bot(command_prefix='$', intents=intents)
 
 # create .env file and set BOT_TOKEN to string vaule of discord token 
 load_dotenv()
 bot_token = os.getenv("BOT_TOKEN") 
+
 
 def log(message):
     date_time = datetime.datetime.now(ZoneInfo("America/Chicago")).strftime("%Y-%m-%d %H:%M:%S")
@@ -115,86 +118,101 @@ async def on_member_join(member):
 
 
 # when member enter channel 
-@bot.event
-async def on_voice_state_update(member, before, after):
-    if member == bot.user: return # ignore bot
-    log(f'{member},\n\n{before},\n\n{after}')
+# @bot.event
+# async def on_voice_state_update(member, before, after):
+#     if member == bot.user: return # ignore bot
+#     log(f'{member},\n\n{before},\n\n{after}')
 
-    if before.channel == after.channel or after.channel is None:
-        return
+#     if before.channel == after.channel or after.channel is None:
+#         return
 
-    target_channel = after.channel
-    voice_client = member.guild.voice_client
-    log(f"set vars")
+#     target_channel = after.channel
+#     voice_client = member.guild.voice_client
+#     log(f"set vars")
 
-    # move bot into channel
-    if voice_client is None:
-        log(f"connecting bot")
-        voice_client = await target_channel.connect()
-    else:
-        await voice_client.move_to(target_channel)
-        log(f"moved bot to {target_channel}")
+#     # move bot into channel
+#     if voice_client is None:
+#         log(f"connecting bot")
+#         voice_client = await target_channel.connect()
+#     else:
+#         await voice_client.move_to(target_channel)
+#         log(f"moved bot to {target_channel}")
 
-    await asyncio.sleep(0.5)
+#     await asyncio.sleep(0.5)
 
-    # stop if already play audio
-    if voice_client.is_playing():
-        voice_client.stop()
-        log(f"stoped audio")
+#     # stop if already play audio
+#     if voice_client.is_playing():
+#         voice_client.stop()
+#         log(f"stoped audio")
 
-    source = discord.FFmpegPCMAudio("clarke_meow.mp3")
-    source = discord.PCMVolumeTransformer(discord.FFmpegPCMAudio(
-        source="clarke_meow.mp3"),
-        volume=1.0
-    )
+#     # source = discord.FFmpegPCMAudio("clarke_meow.mp3", options='-loglevel verbose')
+#     # source = discord.PCMVolumeTransformer(discord.FFmpegPCMAudio(
+#     #     source="clarke_meow.mp3"),
+#     #     volume=1.0
+#     # )
+
+#     source = discord.FFmpegOpusAudio(
+#         "clarke_meow.mp3",
+#         bitrate=128,
+#     )
 
 
     
-    voice_client.play(source)
-    log(f"playing audio")
+#     voice_client.play(source)
+#     log(f"playing audio")
 
-    await asyncio.sleep(60)
-    await voice_client.disconnect()
-    log(f"Clarke lefted")
+#     await asyncio.sleep(60)
+#     await voice_client.disconnect()
+#     log(f"Clarke lefted")
         
 
         
 
     # AI CODE        
-# @bot.event
-# async def on_voice_state_update(member, before, after):
-#     # 1. Ignore bots (including the bot itself) to prevent infinite loops
-#     if member.bot:
-#         return
+@bot.event
+async def on_voice_state_update(member, before, after):
+    # 1. Ignore bots (including the bot itself) to prevent infinite loops
+    if member.bot:
+        return
 
-#     # 2. Check if the user actually joined a new channel (wasn't in it before, and is in one now)
-#     if before.channel != after.channel and after.channel is not None:
-#         target_channel = after.channel
-#         voice_client = member.guild.voice_client
+    # 2. Check if the user actually joined a new channel (wasn't in it before, and is in one now)
+    if before.channel != after.channel and after.channel is not None:
+        target_channel = after.channel
+        voice_client = member.guild.voice_client
 
-#         # 3. Connect or move the bot to the user's voice channel
-#         if voice_client is None:
-#             voice_client = await target_channel.connect()
-#         elif voice_client.channel != target_channel:
-#             await voice_client.move_to(target_channel)
+        # 3. Connect or move the bot to the user's voice channel
+        if voice_client is None:
+            voice_client = await target_channel.connect()
+        elif voice_client.channel != target_channel:
+            await voice_client.move_to(target_channel)
 
-#         # 4. Wait briefly for the connection to stabilize, then play the audio
-#         await asyncio.sleep(0.5)
+        # 4. Wait briefly for the connection to stabilize, then play the audio
+        await asyncio.sleep(0.5)
+
+        bot_member = member.guild.me
+        if bot_member is not None and bot_member.voice is not None:
+            perms = voice_client.channel.permissions_for(bot_member)
+            log(f"Speak allowed={perms.speak}; server-muted={bot_member.voice.mute}")
+        else:
+            log("Could not read the bot's voice state for permission diagnostics.")
         
-#         # Stop any currently playing clip if two people join back-to-back
-#         if voice_client.is_playing():
-#             voice_client.stop()
+        # Stop any currently playing clip if two people join back-to-back
+        if voice_client.is_playing():
+            voice_client.stop()
 
-#         source = discord.FFmpegPCMAudio(
-#             "clarke_meow.mp3",
-#             options="-af loudnorm=I=-16:TP=-1.5:LRA=11",
-#         )
+        source = discord.FFmpegPCMAudio(
+            "clarke_meow.mp3",
+            options="-af loudnorm=I=-16:TP=-1.5:LRA=11",
+        )
         
-#         # Play the audio and disconnect automatically once finished
-#         voice_client.play(
-#             source, 
-#             after=lambda e: asyncio.run_coroutine_threadsafe(voice_client.disconnect(), bot.loop)
-#         )
+        # Play the audio and disconnect automatically once finished
+        def after_playback(error):
+            if error is not None:
+                log(f"Voice playback error: {error!r}")
+            asyncio.run_coroutine_threadsafe(voice_client.disconnect(), bot.loop)
+
+        voice_client.play(source, after=after_playback)
+        log("Started voice playback.")
 
 
 bot.run(bot_token)
